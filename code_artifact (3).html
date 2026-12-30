@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VALORANT 特戰英豪 // 數據中心</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- JSZip (用於本機解壓縮 Riot .zip) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        valBg: '#0f1923',
+                        valCard: '#1b2735',
+                        valCardHover: '#223142',
+                        valBorder: '#2a3a4d',
+                        valRed: '#ff4655',
+                        valRedHover: '#e03a48',
+                        valWin: '#2bd999',
+                        valDraw: '#facc15',
+                        valText: '#ece8e1',
+                        valMuted: '#8b978f'
+                    },
+                    fontFamily: {
+                        sans: ['"Noto Sans TC"', 'sans-serif'],
+                        tactical: ['"Rajdhani"', '"Noto Sans TC"', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #0f1923;
+            color: #ece8e1;
+            background-image:
+                radial-gradient(circle at 12% 15%, rgba(255, 70, 85, 0.06) 0%, transparent 40%),
+                radial-gradient(circle at 88% 85%, rgba(43, 217, 153, 0.05) 0%, transparent 40%);
+            min-height: 100vh;
+        }
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f1923;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #2a3a4d;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #ff4655;
+        }
+        .val-card {
+            background-color: #1b2735;
+            border: 1px solid #2a3a4d;
+            transition: border-color 0.2s ease;
+        }
+        .val-card:hover {
+            border-color: rgba(255, 70, 85, 0.4);
+        }
+        .drop-active {
+            border-color: #ff4655 !important;
+            background-color: rgba(255, 70, 85, 0.1) !important;
+        }
+    </style>
+</head>
+<body class="font-sans antialiased selection:bg-valRed selection:text-white">
+
+    <!-- 頂部導覽列 -->
+    <header class="sticky top-0 z-40 bg-valBg/90 backdrop-blur-md border-b border-valBorder">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 bg-valRed rounded-lg flex items-center justify-center shadow-lg shadow-valRed/25 shrink-0">
+                    <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M2 5.5L9.5 19H14L6.5 5.5H2ZM22 5.5H17.5L12.5 14.5L14.7 18.5L22 5.5Z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-xl font-bold tracking-wider text-white flex items-center gap-2">
+                        <span class="font-tactical text-valRed text-xl sm:text-2xl">VALORANT</span>
+                        <span class="hidden sm:inline">特戰英豪數據中心</span>
+                        <span class="sm:hidden">數據中心</span>
+                    </h1>
+                </div>
+            </div>
+
+            <!-- 雲端狀態與操作按鈕 -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- 雲端同步狀態指示燈 -->
+                <div id="cloudStatusBadge" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-valCard border border-valBorder text-xs font-medium">
+                    <span id="cloudStatusDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+                    <span id="cloudStatusText" class="text-valMuted">連線中...</span>
+                </div>
+                <button id="toggleFormBtn" class="bg-valRed hover:bg-valRedHover text-white text-xs sm:text-sm font-bold px-3 sm:px-4 py-2 rounded-lg transition-all flex items-center gap-1.5 shadow-md shadow-valRed/20 active:scale-95">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
+                    </svg>
+                    <span>新增對戰</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- 區塊 1: 可展開的新增對戰表單 -->
+        <section id="formSection" class="hidden">
+            <div class="val-card rounded-xl p-5 sm:p-6 border-t-4 border-t-valRed shadow-2xl">
+                <div class="flex items-center justify-between mb-4 pb-3 border-b border-valBorder">
+                    <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                        <span class="w-2 h-2 bg-valRed inline-block rounded-sm"></span>
+                        新增對戰紀錄
+                    </h2>
+                    <button id="closeFormBtn" type="button" class="text-valMuted hover:text-white p-1">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
+
+                <form id="matchForm" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div>
+                        <label class="block text-xs font-medium text-valMuted mb-1.5">對戰日期</label>
+                        <input type="date" id="inputDate" required class="w-full bg-valBg border border-valBorder rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-valRed">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-valMuted mb-1.5">遊戲模式</label>
+                        <select id="inputMode" required class="w-full bg-valBg border border-valBorder rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-valRed"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-valMuted mb-1.5">地圖</label>
+                        <select id="inputMap" required class="w-full bg-valBg border border-valBorder rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-valRed"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-valMuted mb-1.5">特務</label>
+                        <select id="inputAgent" required class="w-full bg-valBg border border-valBorder rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-valRed"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-valMuted mb-1.5">對戰結果</label>
+                        <select id="inputResult" required class="w-full bg-valBg border border-valBorder rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-valRed">
+                            <option value="勝利">勝利 (WIN)</option>
+                            <option value="敗北">敗北 (LOSS)</option>
+                            <option value="平手">平手 (DRAW)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-valMuted mb-1.5">比分 (例如 13-9)</label>
+                        <input type="text" id="inputScore" placeholder="13-9" required pattern="\d+-\d+" class="w-full bg-valBg border border-valBorder rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-valRed">
+                    </div>
+                    <div class="grid grid-cols-3 gap-2">
+                        <div>
+                            <label class="block text-xs font-medium text-valMuted mb-1.5">擊殺 (K)</label>
+                            <input type="number" id="inputKills" min="0" max="99" value="18" required class="w-full bg-valBg border border-valBorder rounded-lg px-2 py-2 text-sm text-white text-center focus:outline-none focus:border-valRed">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-valMuted mb-1.5">死亡 (D)</label>
+                            <input type="number" id="inputDeaths" min="0" max="99" value="14" required class="w-full bg-valBg border border-valBorder rounded-lg px-2 py-2 text-sm text-white text-center focus:outline-none focus:border-valRed">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-valMuted mb-1.5">助攻 (A)</label>
+                            <input type="number" id="inputAssists" min="0" max="99" value="5" required class="w-full bg-valBg border border-valBorder rounded-lg px-2 py-2 text-sm text-white text-center focus:outline-none focus:border-valRed">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-xs font-medium text-valMuted mb-1.5">ACS</label>
+                            <input type="number" id="inputAcs" min="0" max="1000" value="235" required class="w-full bg-valBg border border-valBorder rounded-lg px-2 py-2 text-sm text-white text-center focus:outline-none focus:border-valRed">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-valMuted mb-1.5">HS%</label>
+                            <input type="number" id="inputHs" min="0" max="100" step="0.1" value="24.5" required class="w-full bg-valBg border border-valBorder rounded-lg px-2 py-2 text-sm text-white text-center focus:outline-none focus:border-valRed">
+                        </div>
+                    </div>
+                    <div class="sm:col-span-2 lg:col-span-3">
+                        <label class="block text-xs font-medium text-valMuted mb-1.5">對戰備註 / 復盤重點</label>
+                        <input type="text" id="inputNotes" placeholder="例如：進攻節奏順暢，殘局冷靜..." class="w-full bg-valBg border border-valBorder rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-valRed">
+                    </div>
+                    <div class="flex items-end">
+                        <button type="submit" class="w-full bg-valWin hover:bg-emerald-400 text-valBg font-bold py-2 px-4 rounded-lg transition-colors active:scale-95">
+                            儲存紀錄
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- 區塊 2: KPI 統計卡片 -->
+        <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+            <div class="val-card rounded-xl p-4 relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-1 h-full bg-white"></div>
+                <p class="text-xs font-medium text-valMuted uppercase">總場數</p>
+                <div class="mt-2 flex items-baseline gap-1.5">
+                    <span id="kpiTotal" class="font-tactical text-3xl font-bold text-white">0</span>
+                    <span class="text-xs text-valMuted">場</span>
+                </div>
+                <p id="kpiRecord" class="mt-1 text-xs text-valMuted">0 勝 · 0 敗 · 0 平</p>
+            </div>
+            <div class="val-card rounded-xl p-4 relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-1 h-full bg-valWin"></div>
+                <p class="text-xs font-medium text-valMuted uppercase">勝率</p>
+                <div class="mt-2 flex items-baseline gap-1">
+                    <span id="kpiWinRate" class="font-tactical text-3xl font-bold text-valWin">0.0%</span>
+                </div>
+                <p class="mt-1 text-xs text-valMuted">依篩選條件計算</p>
+            </div>
+            <div class="val-card rounded-xl p-4 relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-1 h-full bg-valRed"></div>
+                <p class="text-xs font-medium text-valMuted uppercase">平均 K/D</p>
+                <div class="mt-2 flex items-baseline gap-1">
+                    <span id="kpiKd" class="font-tactical text-3xl font-bold text-valRed">0.00</span>
+                </div>
+                <p id="kpiKdaSum" class="mt-1 text-xs text-valMuted">0 / 0 / 0</p>
+            </div>
+            <div class="val-card rounded-xl p-4 relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-1 h-full bg-blue-400"></div>
+                <p class="text-xs font-medium text-valMuted uppercase">平均 ACS</p>
+                <div class="mt-2 flex items-baseline gap-1">
+                    <span id="kpiAcs" class="font-tactical text-3xl font-bold text-blue-400">0</span>
+                </div>
+                <p class="mt-1 text-xs text-valMuted">平均戰鬥分數</p>
+            </div>
+            <div class="val-card rounded-xl p-4 relative overflow-hidden col-span-2 sm:col-span-1">
+                <div class="absolute top-0 left-0 w-1 h-full bg-amber-400"></div>
+                <p class="text-xs font-medium text-valMuted uppercase">爆頭率 (HS%)</p>
+                <div class="mt-2 flex items-baseline gap-1">
+                    <span id="kpiHs" class="font-tactical text-3xl font-bold text-amber-400">0.0%</span>
+                </div>
+                <p class="mt-1 text-xs text-valMuted">精準度指標</p>
+            </div>
+        </section>
+
+        <!-- 區塊 3: 即時篩選列與備份按鈕 -->
+        <section class="val-card rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div class="flex flex-wrap items-center gap-2.5">
+                <span class="text-xs font-bold text-valMuted uppercase tracking-wider mr-1">篩選：</span>
+                <select id="filterMode" class="bg-valBg border border-valBorder rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-valRed">
+                    <option value="ALL">全部模式</option>
+                </select>
+                <select id="filterMap" class="bg-valBg border border-valBorder rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-valRed">
+                    <option value="ALL">全部地圖</option>
+                </select>
+                <select id="filterAgent" class="bg-valBg border border-valBorder rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-valRed">
+                    <option value="ALL">全部特務</option>
+                </select>
+                <button id="resetFilterBtn" class="text-xs text-valMuted hover:text-valRed underline px-2 py-1 transition-colors">
+                    重設
+                </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 border-t lg:border-t-0 border-valBorder pt-3 lg:pt-0">
+                <button id="exportBtn" class="bg-valBg hover:bg-valCardHover border border-valBorder text-valText text-xs font-medium px-3 py-2 rounded-lg transition-colors flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5 text-valWin" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3"/>
+                    </svg>
+                    匯出 JSON 備份
+                </button>
+                <button id="syncCloudBtn" class="bg-valBg hover:bg-valCardHover border border-valBorder text-valText text-xs font-medium px-3 py-2 rounded-lg transition-colors flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5 text-blue-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"/>
+                    </svg>
+                    重新連線雲端
+                </button>
+            </div>
+        </section>
+
+        <!-- 區塊 4: 匯入 Riot ZIP / JSON (JSZip 本地解析) -->
+        <section class="val-card rounded-xl p-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                <div>
+                    <h3 class="text-base font-bold text-white flex items-center gap-2">
+                        <span class="w-1.5 h-4 bg-valRed rounded-sm"></span>
+                        匯入 Riot ZIP / JSON
+                    </h3>
+                    <p class="text-xs text-valMuted mt-0.5">檔案僅在瀏覽器本機端使用 JSZip 解壓縮與解析，不會上傳至任何第三方伺服器。</p>
+                </div>
+                <button id="importParsedBtn" class="hidden bg-valWin hover:bg-emerald-400 text-valBg text-xs font-bold px-4 py-2 rounded-lg transition-colors active:scale-95">
+                    一鍵匯入偵測到的對戰紀錄
+                </button>
+            </div>
+
+            <!-- 拖曳上傳區 -->
+            <div id="dropZone" class="border-2 border-dashed border-valBorder rounded-xl p-6 text-center cursor-pointer hover:border-valRed/70 hover:bg-valBg/40 transition-all">
+                <input type="file" id="riotFileInput" accept=".zip,.json" class="hidden">
+                <svg class="w-10 h-10 text-valRed/80 mx-auto mb-2" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z"/>
+                </svg>
+                <p class="text-sm font-medium text-white">拖曳 Riot 下載的 <span class="text-valRed font-bold">.zip</span> 或 <span class="text-valWin font-bold">.json</span> 到這裡，或點擊選擇檔案</p>
+                <p class="text-xs text-valMuted mt-1">支援壓縮檔清單瀏覽、JSON 內容預覽與對戰紀錄陣列自動匯入</p>
+            </div>
+
+            <!-- 解析結果顯示區 -->
+            <div id="zipResultPanel" class="hidden mt-4 grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div class="bg-valBg border border-valBorder rounded-lg p-3 max-h-60 overflow-y-auto">
+                    <h4 class="text-xs font-bold text-valMuted uppercase mb-2 flex items-center justify-between">
+                        <span>檔案清單</span>
+                        <span id="zipFileCount" class="text-valWin">0 個檔案</span>
+                    </h4>
+                    <ul id="zipFileList" class="space-y-1 text-xs"></ul>
+                </div>
+                <div class="bg-valBg border border-valBorder rounded-lg p-3 max-h-60 overflow-y-auto">
+                    <h4 class="text-xs font-bold text-valMuted uppercase mb-2">JSON 內容預覽</h4>
+                    <pre id="zipJsonPreview" class="text-xs text-emerald-300/90 font-mono whitespace-pre-wrap break-all">點擊左側 JSON 檔案檢視內容...</pre>
+                </div>
+            </div>
+        </section>
+
+        <!-- 區塊 5: Chart.js 視覺化圖表 -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="val-card rounded-xl p-5 lg:col-span-2">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-base font-bold text-white flex items-center gap-2">
+                        <span class="w-1.5 h-4 bg-valRed rounded-sm"></span>
+                        近期 K/D 走勢折線圖
+                    </h3>
+                    <span class="text-xs text-valMuted">依日期由舊至新</span>
+                </div>
+                <div class="relative h-64 w-full">
+                    <canvas id="kdTrendChart"></canvas>
+                </div>
+            </div>
+            <div class="val-card rounded-xl p-5">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-base font-bold text-white flex items-center gap-2">
+                        <span class="w-1.5 h-4 bg-valWin rounded-sm"></span>
+                        模式場次分布
+                    </h3>
+                    <span class="text-xs text-valMuted">場次占比</span>
+                </div>
+                <div class="relative h-64 w-full">
+                    <canvas id="modeDistChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- 區塊 6: 對戰紀錄明細表 -->
+        <section class="val-card rounded-xl overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-valBorder flex items-center justify-between">
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                    <span class="w-1.5 h-4 bg-white rounded-sm"></span>
+                    對戰紀錄明細
+                </h3>
+                <span id="tableCountBadge" class="text-xs bg-valBg border border-valBorder text-valMuted px-2.5 py-1 rounded-full">0 筆</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-valBg/60 text-xs font-bold text-valMuted uppercase border-b border-valBorder">
+                            <th class="py-3 px-4 whitespace-nowrap">日期</th>
+                            <th class="py-3 px-4 whitespace-nowrap">模式</th>
+                            <th class="py-3 px-4 whitespace-nowrap">結果 / 比分</th>
+                            <th class="py-3 px-4 whitespace-nowrap">地圖</th>
+                            <th class="py-3 px-4 whitespace-nowrap">特務</th>
+                            <th class="py-3 px-4 whitespace-nowrap text-center">K / D / A</th>
+                            <th class="py-3 px-4 whitespace-nowrap text-center">K/D</th>
+                            <th class="py-3 px-4 whitespace-nowrap text-center">ACS</th>
+                            <th class="py-3 px-4 whitespace-nowrap text-center">HS%</th>
+                            <th class="py-3 px-4 min-w-[140px]">備註</th>
+                            <th class="py-3 px-4 text-center whitespace-nowrap">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="matchTableBody" class="divide-y divide-valBorder text-sm"></tbody>
+                </table>
+            </div>
+            <div id="emptyState" class="hidden py-10 text-center text-sm text-valMuted">
+                目前沒有符合條件的對戰紀錄。
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 自訂確認視窗 Modal (不使用 confirm()) -->
+    <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+        <div class="val-card rounded-xl max-w-sm w-full p-6 border-t-4 border-t-valRed shadow-2xl">
+            <h3 id="modalTitle" class="text-lg font-bold text-white mb-2">確認操作</h3>
+            <p id="modalDesc" class="text-sm text-valMuted mb-6">確定要執行此操作嗎？</p>
+            <div class="flex justify-end gap-3">
+                <button id="modalCancelBtn" class="px-4 py-2 rounded-lg text-sm font-medium bg-valBg border border-valBorder text-valText hover:bg-valCardHover transition-colors">取消</button>
+                <button id="modalConfirmBtn" class="px-4 py-2 rounded-lg text-sm font-bold bg-valRed text-white hover:bg-valRedHover transition-colors">確定</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 提示 Toast -->
+    <div id="toast" class="fixed bottom-6 right-6 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+        <div id="toastInner" class="bg-valCard border border-valWin text-white px-4 py-3 rounded-lg shadow-2xl flex items-center gap-2.5 text-sm font-medium">
+            <span id="toastDot" class="w-2 h-2 rounded-full bg-valWin"></span>
+            <span id="toastMessage">操作成功</span>
+        </div>
+    </div>
+
+    <!-- 核心程式邏輯 (整合 Firebase CDN 與離線備援) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import {
+            getFirestore,
+            collection,
+            getDocs,
+            doc,
+            setDoc,
+            deleteDoc
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ==========================================
+        // 1. Firebase 初始化設定
+        // ==========================================
+        const firebaseConfig = {
+            apiKey: "AIzaSyAGZZfElGE6ZuTF6Wp5l9XxMDuaeB0_WOE",
+            authDomain: "project-4728153430466808135.firebaseapp.com",
+            projectId: "project-4728153430466808135",
+            storageBucket: "project-4728153430466808135.firebasestorage.app",
+            messagingSenderId: "405798302955",
+            appId: "1:405798302955:web:9fdd2b436db688fea1baae",
+            measurementId: "G-HJY7YK7PZX"
+        };
+
+        let db = null;
+        let cloudConnected = false;
+        const FIRESTORE_COLLECTION = 'valorant_matches';
+        const STORAGE_KEY = 'valorant_tracker_tw_backup_v1';
+
+        try {
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+        } catch (err) {
+            console.warn('Firebase 初始化失敗，將使用 localStorage 離線模式：', err);
+        }
+
+        // ==========================================
+        // 2. 台灣官方繁體中文常數與預設範例資料
+        // ==========================================
+        const AGENTS = [
+            '婕提', '蕾娜', '聖祈', '芮茲', '歐門', '菲尼克斯', '蘇法',
+            '愷宙', '瑟符', '錢博爾', '絲凱', '薇蝮', '布史東', '叛奇',
+            '夜戮', '亞星卓', 'KAY/O', '妮虹', '菲德', '哈泊', '蓋克',
+            '蒂羅', '壹決', '珂樂芙', '維斯', '特荷'
+        ];
+
+        const MAPS = [
+            '遺落境地', '極地寒港', '義境空島', '劫境之地', '雙塔迷城',
+            '熱帶樂園', '天漠之峽', '深海遺珠', '蓮華古城', '日落之城', '晶礦坑'
+        ];
+
+        const MODES = [
+            '競技模式', '一般模式', '超速衝點', '死鬥模式', '輻能搶攻', '團隊死鬥'
+        ];
+
+        const DEFAULT_MATCHES = [
+            { id: 'm1', date: '2026-12-20', mode: '競技模式', map: '義境空島', agent: '婕提', result: '勝利', score: '13-9', kills: 24, deaths: 13, assists: 5, acs: 298, hs: 31.2, notes: 'A點進攻破點順暢，開場首殺率高' },
+            { id: 'm2', date: '2026-12-21', mode: '競技模式', map: '蓮華古城', agent: '歐門', result: '敗北', score: '10-13', kills: 15, deaths: 17, assists: 9, acs: 192, hs: 22.0, notes: '防守方C點煙位協防慢半拍' },
+            { id: 'm3', date: '2026-12-22', mode: '競技模式', map: '劫境之地', agent: '芮茲', result: '勝利', score: '13-7', kills: 21, deaths: 11, assists: 6, acs: 276, hs: 25.5, notes: '炸彈包配合隊友閃光清點成功' },
+            { id: 'm4', date: '2026-12-24', mode: '一般模式', map: '遺落境地', agent: '瑟符', result: '勝利', score: '13-11', kills: 19, deaths: 15, assists: 7, acs: 234, hs: 28.4, notes: '絆線成功抓到多次繞背' },
+            { id: 'm5', date: '2026-12-25', mode: '競技模式', map: '日落之城', agent: '絲凱', result: '敗北', score: '8-13', kills: 12, deaths: 18, assists: 11, acs: 165, hs: 19.5, notes: '手感偏冷，對槍太急躁' },
+            { id: 'm6', date: '2026-12-27', mode: '競技模式', map: '極地寒港', agent: '愷宙', result: '平手', score: '14-14', kills: 22, deaths: 18, assists: 4, acs: 245, hs: 26.8, notes: '延長賽殘局差一點點' },
+            { id: 'm7', date: '2026-12-28', mode: '超速衝點', map: '雙塔迷城', agent: '珂樂芙', result: '勝利', score: '5-2', kills: 14, deaths: 6, assists: 5, acs: 268, hs: 24.0, notes: '中路控場效果很好' },
+            { id: 'm8', date: '2026-12-29', mode: '競技模式', map: '深海遺珠', agent: '蕾娜', result: '勝利', score: '13-6', kills: 27, deaths: 10, assists: 3, acs: 342, hs: 34.5, notes: '全場 MVP，連續四殺！' }
+        ];
+
+        let matches = [];
+        let parsedImportCandidates = [];
+        let kdChartInstance = null;
+        let modeChartInstance = null;
+        let pendingConfirmFn = null;
+
+        // ==========================================
+        // 3. 雲端同步 (Firestore) 與 LocalStorage 備援
+        // ==========================================
+        function setCloudStatus(status, message) {
+            const dot = document.getElementById('cloudStatusDot');
+            const text = document.getElementById('cloudStatusText');
+            text.textContent = message;
+            dot.classList.remove('bg-amber-400', 'bg-valWin', 'bg-valRed', 'animate-pulse');
+
+            if (status === 'online') {
+                dot.classList.add('bg-valWin');
+                text.className = 'text-valWin font-medium';
+                cloudConnected = true;
+            } else if (status === 'offline') {
+                dot.classList.add('bg-valRed');
+                text.className = 'text-valMuted';
+                cloudConnected = false;
+            } else {
+                dot.classList.add('bg-amber-400', 'animate-pulse');
+                text.className = 'text-amber-300';
+            }
+        }
+
+        function saveLocal() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(matches));
+            } catch (e) {
+                console.warn('無法寫入 localStorage', e);
+            }
+        }
+
+        function loadLocal() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+                }
+            } catch (e) {
+                console.warn('讀取 localStorage 失敗', e);
+            }
+            return [...DEFAULT_MATCHES];
+        }
+
+        async function loadFromCloudOrLocal() {
+            setCloudStatus('loading', '同步中...');
+            if (!db) {
+                matches = loadLocal();
+                setCloudStatus('offline', '離線模式 (LocalStorage)');
+                renderAll();
+                return;
+            }
+
+            try {
+                const colRef = collection(db, FIRESTORE_COLLECTION);
+                const snapshot = await getDocs(colRef);
+                const cloudData = [];
+                snapshot.forEach(d => {
+                    cloudData.push({ id: d.id, ...d.data() });
+                });
+
+                if (cloudData.length > 0) {
+                    matches = cloudData;
+                    saveLocal();
+                } else {
+                    matches = loadLocal();
+                    // 初次連線將範例/本機資料靜默寫入一份至雲端
+                    await Promise.all(
+                        matches.map(m => setDoc(doc(db, FIRESTORE_COLLECTION, m.id), m))
+                    );
+                }
+                setCloudStatus('online', '雲端同步已連線');
+            } catch (err) {
+                console.warn('Firestore 連線受限或規則未開放，已降級為離線備援：', err);
+                matches = loadLocal();
+                setCloudStatus('offline', '離線備援 (LocalStorage)');
+                showToast('雲端規則未開放，已自動切換為本機模式', 'error');
+            }
+            renderAll();
+        }
+
+        async function syncAddMatch(matchObj) {
+            matches.push(matchObj);
+            saveLocal();
+            renderAll();
+
+            if (db && cloudConnected) {
+                try {
+                    await setDoc(doc(db, FIRESTORE_COLLECTION, matchObj.id), matchObj);
+                    showToast('已同步儲存至 Firestore 與本機！');
+                } catch (err) {
+                    console.warn('寫入 Firestore 失敗：', err);
+                    setCloudStatus('offline', '離線備援 (寫入失敗)');
+                    showToast('已儲存至本機（雲端同步失敗）', 'error');
+                }
+            } else {
+                showToast('已儲存至本機紀錄');
+            }
+        }
+
+        async function syncDeleteMatch(id) {
+            matches = matches.filter(m => m.id !== id);
+            saveLocal();
+            renderAll();
+
+            if (db && cloudConnected) {
+                try {
+                    await deleteDoc(doc(db, FIRESTORE_COLLECTION, id));
+                    showToast('已從雲端與本機刪除');
+                } catch (err) {
+                    console.warn('刪除 Firestore 失敗：', err);
+                    showToast('已從本機刪除（雲端同步失敗）', 'error');
+                }
+            } else {
+                showToast('已從本機刪除');
+            }
+        }
+
+        // ==========================================
+        // 4. UI 輔助函式
+        // ==========================================
+        function showToast(msg, type = 'success') {
+            const toast = document.getElementById('toast');
+            const inner = document.getElementById('toastInner');
+            const dot = document.getElementById('toastDot');
+            document.getElementById('toastMessage').textContent = msg;
+
+            if (type === 'error') {
+                inner.className = 'bg-valCard border border-valRed text-white px-4 py-3 rounded-lg shadow-2xl flex items-center gap-2.5 text-sm font-medium';
+                dot.className = 'w-2 h-2 rounded-full bg-valRed';
+            } else {
+                inner.className = 'bg-valCard border border-valWin text-white px-4 py-3 rounded-lg shadow-2xl flex items-center gap-2.5 text-sm font-medium';
+                dot.className = 'w-2 h-2 rounded-full bg-valWin';
+            }
+
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => toast.classList.add('translate-y-20', 'opacity-0'), 2800);
+        }
+
+        function openModal(title, desc, onConfirm) {
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('modalDesc').textContent = desc;
+            pendingConfirmFn = onConfirm;
+            const modal = document.getElementById('confirmModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('confirmModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            pendingConfirmFn = null;
+        }
+
+        function initSelectors() {
+            const inputMode = document.getElementById('inputMode');
+            const filterMode = document.getElementById('filterMode');
+            const inputMap = document.getElementById('inputMap');
+            const filterMap = document.getElementById('filterMap');
+            const inputAgent = document.getElementById('inputAgent');
+            const filterAgent = document.getElementById('filterAgent');
+
+            MODES.forEach(m => {
+                inputMode.add(new Option(m, m));
+                filterMode.add(new Option(m, m));
+            });
+            MAPS.forEach(m => {
+                inputMap.add(new Option(m, m));
+                filterMap.add(new Option(m, m));
+            });
+            AGENTS.forEach(a => {
+                inputAgent.add(new Option(a, a));
+                filterAgent.add(new Option(a, a));
+            });
+
+            document.getElementById('inputDate').value = new Date().toISOString().split('T')[0];
+        }
+
+        // ==========================================
+        // 5. 渲染 KPI、表格與 Chart.js 圖表
+        // ==========================================
+        function getFilteredMatches() {
+            const fMode = document.getElementById('filterMode').value;
+            const fMap = document.getElementById('filterMap').value;
+            const fAgent = document.getElementById('filterAgent').value;
+
+            return matches.filter(m => {
+                if (fMode !== 'ALL' && (m.mode || '競技模式') !== fMode) return false;
+                if (fMap !== 'ALL' && m.map !== fMap) return false;
+                if (fAgent !== 'ALL' && m.agent !== fAgent) return false;
+                return true;
+            });
+        }
+
+        function renderAll() {
+            const filtered = getFilteredMatches();
+            const desc = [...filtered].sort((a, b) => new Date(b.date) - new Date(a.date));
+            const asc = [...filtered].sort((a, b) => new Date(a.date) - new Date(b.date));
+
+            updateKPIs(filtered);
+            renderTable(desc);
+            renderKdChart(asc);
+            renderModeChart(filtered);
+        }
+
+        function updateKPIs(data) {
+            const total = data.length;
+            let wins = 0, losses = 0, draws = 0;
+            let k = 0, d = 0, a = 0, acs = 0, hs = 0;
+
+            data.forEach(m => {
+                if (m.result === '勝利') wins++;
+                else if (m.result === '敗北') losses++;
+                else draws++;
+
+                k += Number(m.kills || 0);
+                d += Number(m.deaths || 0);
+                a += Number(m.assists || 0);
+                acs += Number(m.acs || 0);
+                hs += Number(m.hs || 0);
+            });
+
+            const winRate = total ? ((wins / total) * 100).toFixed(1) : '0.0';
+            const avgKd = d > 0 ? (k / d).toFixed(2) : (k > 0 ? k.toFixed(2) : '0.00');
+            const avgAcs = total ? Math.round(acs / total) : 0;
+            const avgHs = total ? (hs / total).toFixed(1) : '0.0';
+
+            document.getElementById('kpiTotal').textContent = total;
+            document.getElementById('kpiRecord').textContent = `${wins} 勝 · ${losses} 敗 · ${draws} 平`;
+            document.getElementById('kpiWinRate').textContent = `${winRate}%`;
+            document.getElementById('kpiKd').textContent = avgKd;
+            document.getElementById('kpiKdaSum').textContent = `${k} / ${d} / ${a}`;
+            document.getElementById('kpiAcs').textContent = avgAcs;
+            document.getElementById('kpiHs').textContent = `${avgHs}%`;
+        }
+
+        function renderTable(data) {
+            const tbody = document.getElementById('matchTableBody');
+            const emptyState = document.getElementById('emptyState');
+            document.getElementById('tableCountBadge').textContent = `${data.length} 筆`;
+            tbody.innerHTML = '';
+
+            if (data.length === 0) {
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            data.forEach(m => {
+                const kd = m.deaths > 0 ? (m.kills / m.deaths).toFixed(2) : Number(m.kills).toFixed(2);
+                const kdClass = Number(kd) >= 1.2 ? 'text-valWin font-bold' : (Number(kd) < 0.85 ? 'text-valRed' : 'text-white');
+                let badgeClass = 'bg-valDraw/15 text-valDraw border-valDraw/40';
+                if (m.result === '勝利') badgeClass = 'bg-valWin/15 text-valWin border-valWin/40';
+                else if (m.result === '敗北') badgeClass = 'bg-valRed/15 text-valRed border-valRed/40';
+
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-valCardHover/60 transition-colors';
+                tr.innerHTML = `
+                    <td class="py-3 px-4 text-xs text-valMuted font-tactical whitespace-nowrap">${m.date}</td>
+                    <td class="py-3 px-4 whitespace-nowrap">
+                        <span class="px-2 py-0.5 rounded bg-valBg border border-valBorder text-xs">${m.mode || '競技模式'}</span>
+                    </td>
+                    <td class="py-3 px-4 whitespace-nowrap">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border ${badgeClass}">
+                            ${m.result} <span class="font-tactical">${m.score}</span>
+                        </span>
+                    </td>
+                    <td class="py-3 px-4 font-medium text-white whitespace-nowrap">${m.map}</td>
+                    <td class="py-3 px-4 text-valText whitespace-nowrap">${m.agent}</td>
+                    <td class="py-3 px-4 text-center font-tactical whitespace-nowrap">
+                        <span class="text-white font-bold">${m.kills}</span> / <span class="text-valRed">${m.deaths}</span> / <span class="text-valMuted">${m.assists}</span>
+                    </td>
+                    <td class="py-3 px-4 text-center font-tactical ${kdClass}">${kd}</td>
+                    <td class="py-3 px-4 text-center font-tactical font-bold text-blue-400">${m.acs}</td>
+                    <td class="py-3 px-4 text-center font-tactical text-amber-400">${Number(m.hs).toFixed(1)}%</td>
+                    <td class="py-3 px-4 text-xs text-valMuted max-w-[180px] truncate" title="${m.notes || ''}">${m.notes || '-'}</td>
+                    <td class="py-3 px-4 text-center whitespace-nowrap">
+                        <button data-del-id="${m.id}" class="del-btn text-valMuted hover:text-valRed p-1.5 rounded-lg hover:bg-valRed/10 transition-colors" title="刪除紀錄">
+                            <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"/>
+                            </svg>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            document.querySelectorAll('.del-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const id = btn.getAttribute('data-del-id');
+                    openModal('刪除對戰紀錄', '確定要刪除這筆紀錄嗎？刪除後無法復原。', () => syncDeleteMatch(id));
+                });
+            });
+        }
+
+        function renderKdChart(data) {
+            const ctx = document.getElementById('kdTrendChart').getContext('2d');
+            if (kdChartInstance) kdChartInstance.destroy();
+
+            kdChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: data.map(m => `${m.date.slice(5)} ${m.agent}`),
+                    datasets: [{
+                        label: 'K/D 比率',
+                        data: data.map(m => m.deaths > 0 ? Number((m.kills / m.deaths).toFixed(2)) : Number(m.kills)),
+                        borderColor: '#ff4655',
+                        backgroundColor: 'rgba(255, 70, 85, 0.14)',
+                        borderWidth: 2.5,
+                        tension: 0.35,
+                        fill: true,
+                        pointBackgroundColor: '#0f1923',
+                        pointBorderColor: '#ff4655',
+                        pointRadius: 4,
+                        pointHoverRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { labels: { color: '#ece8e1' } }
+                    },
+                    scales: {
+                        x: { grid: { color: 'rgba(42,58,77,0.4)' }, ticks: { color: '#8b978f', font: { size: 11 } } },
+                        y: { beginAtZero: true, grid: { color: 'rgba(42,58,77,0.4)' }, ticks: { color: '#8b978f' } }
+                    }
+                }
+            });
+        }
+
+        function renderModeChart(data) {
+            const ctx = document.getElementById('modeDistChart').getContext('2d');
+            if (modeChartInstance) modeChartInstance.destroy();
+
+            const counts = {};
+            data.forEach(m => {
+                const mode = m.mode || '競技模式';
+                counts[mode] = (counts[mode] || 0) + 1;
+            });
+
+            const labels = Object.keys(counts);
+            const values = Object.values(counts);
+            const palette = ['#ff4655', '#2bd999', '#60a5fa', '#facc15', '#c084fc', '#fb923c'];
+
+            modeChartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels,
+                    datasets: [{
+                        data: values,
+                        backgroundColor: labels.map((_, i) => palette[i % palette.length]),
+                        borderColor: '#1b2735',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { color: '#ece8e1', boxWidth: 12, font: { size: 11 } }
+                        }
+                    }
+                }
+            });
+        }
+
+        // ==========================================
+        // 6. JSZip 本地解析 Riot .zip / .json
+        // ==========================================
+        function formatBytes(bytes) {
+            if (!bytes || bytes === 0) return '0 B';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return `${(bytes / Math.pow(k, i)).toFixed(1)} ${sizes[i]}`;
+        }
+
+        function detectMatchesArray(jsonData) {
+            if (!Array.isArray(jsonData) || jsonData.length === 0) return null;
+            const sample = jsonData[0];
+            if (sample && typeof sample === 'object' && ('map' in sample || 'agent' in sample) && ('kills' in sample || 'acs' in sample)) {
+                return jsonData;
+            }
+            return null;
+        }
+
+        async function handleUploadedFile(file) {
+            const panel = document.getElementById('zipResultPanel');
+            const listEl = document.getElementById('zipFileList');
+            const countEl = document.getElementById('zipFileCount');
+            const previewEl = document.getElementById('zipJsonPreview');
+            const importBtn = document.getElementById('importParsedBtn');
+
+            listEl.innerHTML = '';
+            previewEl.textContent = '解析中...';
+            importBtn.classList.add('hidden');
+            parsedImportCandidates = [];
+            panel.classList.remove('hidden');
+
+            try {
+                if (file.name.toLowerCase().endsWith('.json')) {
+                    const text = await file.text();
+                    const parsed = JSON.parse(text);
+                    countEl.textContent = '1 個檔案';
+                    previewEl.textContent = JSON.stringify(parsed, null, 2).slice(0, 2500);
+
+                    const li = document.createElement('li');
+                    li.className = 'flex items-center justify-between px-2.5 py-1.5 rounded bg-valCard text-white';
+                    li.innerHTML = `<span class="truncate">${file.name}</span><span class="text-valMuted ml-2 shrink-0">${formatBytes(file.size)}</span>`;
+                    listEl.appendChild(li);
+
+                    const found = detectMatchesArray(parsed);
+                    if (found) {
+                        parsedImportCandidates = found;
+                        importBtn.classList.remove('hidden');
+                        showToast(`偵測到 ${found.length} 筆可匯入的對戰紀錄！`);
+                    }
+                } else if (file.name.toLowerCase().endsWith('.zip')) {
+                    const zip = await JSZip.loadAsync(file);
+                    const entries = Object.values(zip.files).filter(f => !f.dir);
+                    countEl.textContent = `${entries.length} 個檔案`;
+
+                    entries.forEach(entry => {
+                        const isJson = entry.name.toLowerCase().endsWith('.json');
+                        const li = document.createElement('li');
+                        li.className = `flex items-center justify-between px-2.5 py-1.5 rounded transition-colors ${isJson ? 'bg-valCard hover:bg-valCardHover cursor-pointer text-white' : 'bg-valBg/60 text-valMuted'}`;
+                        li.innerHTML = `<span class="truncate">${entry.name}</span><span class="text-[11px] opacity-75 ml-2 shrink-0">${isJson ? 'JSON' : '檔案'}</span>`;
+
+                        if (isJson) {
+                            li.addEventListener('click', async () => {
+                                try {
+                                    const content = await entry.async('string');
+                                    const json = JSON.parse(content);
+                                    previewEl.textContent = JSON.stringify(json, null, 2).slice(0, 2500);
+                                    const found = detectMatchesArray(json);
+                                    if (found) {
+                                        parsedImportCandidates = found;
+                                        importBtn.classList.remove('hidden');
+                                    } else {
+                                        importBtn.classList.add('hidden');
+                                    }
+                                } catch (e) {
+                                    previewEl.textContent = '無法解析此 JSON 檔案：' + e.message;
+                                }
+                            });
+                        }
+                        listEl.appendChild(li);
+                    });
+
+                    previewEl.textContent = '解壓縮完成！請點擊左側任一 JSON 檔案以預覽內容。';
+                    showToast(`已成功在本機解開 ${entries.length} 個檔案`);
+                } else {
+                    previewEl.textContent = '不支援的檔案格式，請上傳 .zip 或 .json。';
+                }
+            } catch (err) {
+                previewEl.textContent = '解析失敗：' + err.message;
+                showToast('檔案解析失敗，請確認檔案未損毀', 'error');
+            }
+        }
+
+        // ==========================================
+        // 7. 事件綁定
+        // ==========================================
+        document.addEventListener('DOMContentLoaded', () => {
+            initSelectors();
+            loadFromCloudOrLocal();
+
+            // 表單開關
+            const formSection = document.getElementById('formSection');
+            document.getElementById('toggleFormBtn').addEventListener('click', () => formSection.classList.toggle('hidden'));
+            document.getElementById('closeFormBtn').addEventListener('click', () => formSection.classList.add('hidden'));
+
+            // 新增紀錄
+            document.getElementById('matchForm').addEventListener('submit', e => {
+                e.preventDefault();
+                const newMatch = {
+                    id: 'm_' + Date.now(),
+                    date: document.getElementById('inputDate').value,
+                    mode: document.getElementById('inputMode').value,
+                    map: document.getElementById('inputMap').value,
+                    agent: document.getElementById('inputAgent').value,
+                    result: document.getElementById('inputResult').value,
+                    score: document.getElementById('inputScore').value.trim(),
+                    kills: Number(document.getElementById('inputKills').value),
+                    deaths: Number(document.getElementById('inputDeaths').value),
+                    assists: Number(document.getElementById('inputAssists').value),
+                    acs: Number(document.getElementById('inputAcs').value),
+                    hs: Number(document.getElementById('inputHs').value),
+                    notes: document.getElementById('inputNotes').value.trim()
+                };
+                syncAddMatch(newMatch);
+                e.target.reset();
+                document.getElementById('inputDate').value = new Date().toISOString().split('T')[0];
+                formSection.classList.add('hidden');
+            });
+
+            // 篩選器
+            ['filterMode', 'filterMap', 'filterAgent'].forEach(id => {
+                document.getElementById(id).addEventListener('change', renderAll);
+            });
+            document.getElementById('resetFilterBtn').addEventListener('click', () => {
+                document.getElementById('filterMode').value = 'ALL';
+                document.getElementById('filterMap').value = 'ALL';
+                document.getElementById('filterAgent').value = 'ALL';
+                renderAll();
+            });
+
+            // 匯出 JSON 備份
+            document.getElementById('exportBtn').addEventListener('click', () => {
+                const blob = new Blob([JSON.stringify(matches, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `valorant_stats_backup_${new Date().toISOString().split('T')[0]}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+                showToast('已匯出 JSON 備份檔案');
+            });
+
+            // 重新連線雲端
+            document.getElementById('syncCloudBtn').addEventListener('click', loadFromCloudOrLocal);
+
+            // 拖曳上傳區事件
+            const dropZone = document.getElementById('dropZone');
+            const fileInput = document.getElementById('riotFileInput');
+            dropZone.addEventListener('click', () => fileInput.click());
+            fileInput.addEventListener('change', e => {
+                if (e.target.files[0]) handleUploadedFile(e.target.files[0]);
+                e.target.value = '';
+            });
+            dropZone.addEventListener('dragover', e => {
+                e.preventDefault();
+                dropZone.classList.add('drop-active');
+            });
+            dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drop-active'));
+            dropZone.addEventListener('drop', e => {
+                e.preventDefault();
+                dropZone.classList.remove('drop-active');
+                if (e.dataTransfer.files[0]) handleUploadedFile(e.dataTransfer.files[0]);
+            });
+
+            // 一鍵匯入偵測到的對戰紀錄
+            document.getElementById('importParsedBtn').addEventListener('click', async () => {
+                if (!parsedImportCandidates.length) return;
+                for (const item of parsedImportCandidates) {
+                    const normalized = {
+                        id: item.id || ('m_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
+                        date: item.date || new Date().toISOString().split('T')[0],
+                        mode: item.mode || '競技模式',
+                        map: item.map || '義境空島',
+                        agent: item.agent || '婕提',
+                        result: item.result || '勝利',
+                        score: item.score || '13-9',
+                        kills: Number(item.kills || 0),
+                        deaths: Number(item.deaths || 0),
+                        assists: Number(item.assists || 0),
+                        acs: Number(item.acs || 0),
+                        hs: Number(item.hs || 0),
+                        notes: item.notes || ''
+                    };
+                    await syncAddMatch(normalized);
+                }
+                document.getElementById('importParsedBtn').classList.add('hidden');
+                showToast(`已成功匯入 ${parsedImportCandidates.length} 筆對戰紀錄！`);
+            });
+
+            // Modal 按鈕
+            document.getElementById('modalCancelBtn').addEventListener('click', closeModal);
+            document.getElementById('modalConfirmBtn').addEventListener('click', () => {
+                if (typeof pendingConfirmFn === 'function') pendingConfirmFn();
+                closeModal();
+            });
+        });
+    </script>
+</body>
+</html>
